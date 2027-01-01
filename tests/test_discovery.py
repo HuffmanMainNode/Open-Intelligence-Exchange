@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -105,3 +106,21 @@ def test_announcement_rejects_noncanonical_base64url(tmp_path):
     record = announcement(key, card)
     record["signature"] += "!"
     assert not verify_announcement(record, card, now=1_700_000_001)
+
+
+
+def test_store_closes_sqlite_connection_after_read(tmp_path, monkeypatch):
+    store = SQLiteDiscoveryStore(tmp_path / "discovery.sqlite3")
+    opened = []
+    original_connect = store._connect
+
+    def capture_connection():
+        connection = original_connect()
+        opened.append(connection)
+        return connection
+
+    monkeypatch.setattr(store, "_connect", capture_connection)
+    assert store.active(now=1_700_000_001) == []
+    assert len(opened) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+        opened[0].execute("SELECT 1")
