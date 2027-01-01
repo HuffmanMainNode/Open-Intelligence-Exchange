@@ -26,7 +26,7 @@ class CommunityInboxConflictError(CommunityInboxError):
 class SQLiteCommunityInbox:
     def __init__(self, database: str | Path, *, busy_timeout_ms: int = 5000) -> None:
         if isinstance(busy_timeout_ms, bool) or not isinstance(busy_timeout_ms, int):
-            raise ValueError("busy_timeout_ms must be an integer")
+            raise TypeError("busy_timeout_ms must be an integer")
         if not 1 <= busy_timeout_ms <= 60_000:
             raise ValueError("busy_timeout_ms must be between 1 and 60000")
         self.database = str(database)
