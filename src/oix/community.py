@@ -225,7 +225,7 @@ def _x_signature(message: bytes, signature_header: str | None, secret: str | Non
         or not secret
     ):
         return False
-    digest = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).digest()
+    digest = hmac.new(secret.encode(), message, hashlib.sha256).digest()
     expected = "sha256=" + base64.b64encode(digest).decode("ascii")
     return hmac.compare_digest(expected, signature_header)
 
