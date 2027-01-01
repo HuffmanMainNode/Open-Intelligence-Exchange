@@ -6,10 +6,17 @@ commands, grant capabilities, or authorize repository/deployment actions.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import re
+import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .canonical import canonical_json
 
@@ -149,3 +156,125 @@ def normalize_community_message(
     if len(record.canonical_bytes()) > 65_536:
         raise CommunityIntakeError("normalized community record exceeds 65536 bytes")
     return record
+
+
+MAX_WEBHOOK_BODY_BYTES = 1_048_576
+_DISCORD_HEX_64 = re.compile(r"^[a-fA-F0-9]{128}$")
+_DISCORD_HEX_32 = re.compile(r"^[a-fA-F0-9]{64}$")
+_TELEGRAM_SECRET = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
+_X_CRC_TOKEN = re.compile(r"^[A-Za-z0-9_-]{48}$")
+
+
+def verify_discord_interaction(
+    *,
+    public_key_hex: str,
+    signature_hex: str,
+    timestamp: str,
+    raw_body: bytes,
+    now: int | None = None,
+    max_skew_seconds: int = 300,
+) -> bool:
+    """Verify a Discord HTTP interaction signature and reject stale requests."""
+    if (
+        not isinstance(public_key_hex, str)
+        or not _DISCORD_HEX_32.fullmatch(public_key_hex)
+        or not isinstance(signature_hex, str)
+        or not _DISCORD_HEX_64.fullmatch(signature_hex)
+        or not isinstance(timestamp, str)
+        or not timestamp.isascii()
+        or not timestamp.isdigit()
+        or not isinstance(raw_body, bytes)
+        or len(raw_body) > MAX_WEBHOOK_BODY_BYTES
+        or isinstance(max_skew_seconds, bool)
+        or not isinstance(max_skew_seconds, int)
+        or not 1 <= max_skew_seconds <= 3600
+    ):
+        return False
+    try:
+        timestamp_value = int(timestamp)
+        current = int(time.time()) if now is None else now
+        if isinstance(current, bool) or not isinstance(current, int):
+            return False
+        if abs(current - timestamp_value) > max_skew_seconds:
+            return False
+        key = Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key_hex))
+        key.verify(bytes.fromhex(signature_hex), timestamp.encode("ascii") + raw_body)
+        return True
+    except (ValueError, InvalidSignature):
+        return False
+
+
+def verify_telegram_webhook_secret(expected: str, provided: str) -> bool:
+    """Constant-time compare Telegram's configured webhook secret header."""
+    if (
+        not isinstance(expected, str)
+        or not _TELEGRAM_SECRET.fullmatch(expected)
+        or not isinstance(provided, str)
+        or not _TELEGRAM_SECRET.fullmatch(provided)
+    ):
+        return False
+    return hmac.compare_digest(expected.encode("ascii"), provided.encode("ascii"))
+
+
+def _x_signature(
+    message: bytes,
+    signature_header: str | None,
+    oauth2_client_secret: str | None,
+    oauth1_consumer_secret: str | None,
+) -> bool:
+    if not isinstance(message, bytes) or len(message) > MAX_WEBHOOK_BODY_BYTES:
+        return False
+    if signature_header is None or not isinstance(signature_header, str):
+        return False
+    if oauth2_client_secret is not None and oauth2_client_secret:
+        secret = oauth2_client_secret
+    elif oauth1_consumer_secret is not None and oauth1_consumer_secret:
+        secret = oauth1_consumer_secret
+    else:
+        return False
+    digest = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).digest()
+    expected = "sha256=" + base64.b64encode(digest).decode("ascii")
+    return hmac.compare_digest(expected, signature_header)
+
+
+def verify_x_webhook_signature(
+    *,
+    raw_body: bytes,
+    oauth2_signature: str | None,
+    oauth2_client_secret: str | None,
+    legacy_signature: str | None = None,
+    oauth1_consumer_secret: str | None = None,
+) -> bool:
+    """Verify an X webhook POST over the exact raw body bytes."""
+    if oauth2_signature is not None:
+        return _x_signature(
+            raw_body, oauth2_signature, oauth2_client_secret, None
+        )
+    return _x_signature(
+        raw_body, legacy_signature, None, oauth1_consumer_secret
+    )
+
+
+def build_x_crc_response(
+    *,
+    crc_token: str,
+    nonce: str,
+    signature: str,
+    oauth2_client_secret: str | None,
+    oauth1_consumer_secret: str | None = None,
+) -> dict[str, str] | None:
+    """Validate X's signed CRC request before returning its HMAC response."""
+    if not isinstance(crc_token, str) or not _X_CRC_TOKEN.fullmatch(crc_token):
+        return None
+    if not isinstance(nonce, str) or not nonce or len(nonce) > 256:
+        return None
+    signed_challenge = f"crc_token={crc_token}&nonce={nonce}".encode("utf-8")
+    if not _x_signature(
+        signed_challenge, signature, oauth2_client_secret, oauth1_consumer_secret
+    ):
+        return None
+    secret = oauth2_client_secret or oauth1_consumer_secret
+    if not isinstance(secret, str) or not secret:
+        return None
+    digest = hmac.new(secret.encode("utf-8"), crc_token.encode("ascii"), hashlib.sha256).digest()
+    return {"response_token": "sha256=" + base64.b64encode(digest).decode("ascii")}
