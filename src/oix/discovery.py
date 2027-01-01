@@ -6,6 +6,7 @@ signed endpoint hints; it never fetches an endpoint or enrolls a peer.
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import binascii
 import hashlib
 import json
@@ -193,7 +194,7 @@ class SQLiteDiscoveryStore:
                 os.chmod(path, 0o600)
             else:
                 os.close(descriptor)
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS discovery_announcements (
                     agent_id TEXT PRIMARY KEY,
@@ -211,6 +212,16 @@ class SQLiteDiscoveryStore:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout=5000")
         return db
+
+    @contextmanager
+    def _connection(self):
+        """Close each SQLite handle deterministically on every platform."""
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     def record(self, signed_announcement: dict[str, Any], signed_card: dict[str, Any],
                *, now: int) -> str:
