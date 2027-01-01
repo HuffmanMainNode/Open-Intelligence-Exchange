@@ -179,7 +179,7 @@ def test_x_crc_validates_signed_challenge_before_signing_response():
     secret = "oauth2-client-secret"
     token = "A" * 48
     nonce = "nonce-123"
-    challenge = f"crc_token={token}&nonce={nonce}".encode("utf-8")
+    challenge = f"crc_token={token}&nonce={nonce}".encode()
     signature = "sha256=" + base64.b64encode(
         hmac.new(secret.encode(), challenge, hashlib.sha256).digest()
     ).decode("ascii")
