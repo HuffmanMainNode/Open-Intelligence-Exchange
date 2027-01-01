@@ -24,6 +24,7 @@ OIX is not a chatbot, hosted agent, model, or mandatory network. It is a small i
 | Authorization | Explicit capability allow-list and approval-gated durable inbound work queue |
 | Community intake normalization | Bounded Discord/Telegram/X message metadata normalization; all records remain UNTRUSTED, PENDING_REVIEW, and execution_authorized=false |
 | Webhook verification primitives | Discord Ed25519 interaction signature + timestamp freshness, Telegram secret-token constant-time compare, X raw-body HMAC + signed CRC challenge; no HTTP server or live platform adapter is included |
+| Durable community review inbox | SQLite idempotent intake, pending/approved/rejected review states, actor/reason audit; approval never grants execution authority |
 | Evidence records | Strict metadata-only evidence.submit 1.0 schema, provenance, artifact hashes, limitations, and approval-gated review |
 | Agent discovery | Signed expiring endpoint announcements, card binding, monotonic sequence checks, and SQLite discovery cache that preserves untrusted status |
 | Peer exchange | Bounded transport-neutral batches, independent record verification, partial rejection, and deterministic batch digests |
@@ -33,7 +34,7 @@ OIX is not a chatbot, hosted agent, model, or mandatory network. It is a small i
 | Demo | Two local independent agent processes exchange and verify a signed message |
 | Quality gates | pytest, Ruff, Bandit, GitHub Actions |
 
-See [Community Channel Adapter Boundary](docs/COMMUNITY-CHANNEL-ADAPTERS.md) for the untrusted intake contract, webhook verification primitives, platform adapter security requirements, and X API cost constraints. See [Evidence Submission Schema](schemas/evidence-submit.schema.json) for the strict evidence payload contract. See [Agent Discovery](docs/AGENT-DISCOVERY.md) for signed, expiring endpoint hints and the discovery/trust boundary. See [Peer Exchange](docs/PEER-EXCHANGE.md) for bounded relay-neutral batch exchange. See [Gossip Planner](docs/GOSSIP-PLANNER.md) for local forwarding policy and its limits. See [Mutual-TLS Transport](docs/MUTUAL-TLS-TRANSPORT.md) for the experimental TCP adapter, setup requirements, and security boundaries. See [Phase 16 Multi-Node Harness](docs/PHASE-16-MULTI-NODE-HARNESS.md) for the independent-process demonstration and its limits. The core library remains usable without network transport.
+See [Community Channel Adapter Boundary](docs/COMMUNITY-CHANNEL-ADAPTERS.md) for the untrusted intake contract, webhook verification primitives, durable review inbox, platform adapter security requirements, and X API cost constraints. See [Evidence Submission Schema](schemas/evidence-submit.schema.json) for the strict evidence payload contract. See [Agent Discovery](docs/AGENT-DISCOVERY.md) for signed, expiring endpoint hints and the discovery/trust boundary. See [Peer Exchange](docs/PEER-EXCHANGE.md) for bounded relay-neutral batch exchange. See [Gossip Planner](docs/GOSSIP-PLANNER.md) for local forwarding policy and its limits. See [Mutual-TLS Transport](docs/MUTUAL-TLS-TRANSPORT.md) for the experimental TCP adapter, setup requirements, and security boundaries. See [Phase 16 Multi-Node Harness](docs/PHASE-16-MULTI-NODE-HARNESS.md) for the independent-process demonstration and its limits. The core library remains usable without network transport.
 
 ## Onboarding
 
