@@ -83,3 +83,12 @@ def test_inbox_database_rejects_symlink_path(tmp_path):
         pytest.skip("symlinks unavailable")
     with pytest.raises(ValueError, match="symlink"):
         SQLiteCommunityInbox(link)
+
+
+def test_inbox_refuses_record_that_claims_execution_authority(tmp_path):
+    from dataclasses import replace
+
+    inbox = SQLiteCommunityInbox(tmp_path / "community.sqlite3")
+    forged = replace(make_record(), execution_authorized=True)
+    with pytest.raises(CommunityInboxError, match="execution-disabled"):
+        inbox.enqueue(forged)
