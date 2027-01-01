@@ -269,5 +269,5 @@ def build_x_crc_response(
         secret = oauth1_consumer_secret
     if not isinstance(secret, str) or not secret:
         return None
-    digest = hmac.new(secret.encode("utf-8"), crc_token.encode("ascii"), hashlib.sha256).digest()
+    digest = hmac.new(secret.encode(), crc_token.encode("ascii"), hashlib.sha256).digest()
     return {"response_token": "sha256=" + base64.b64encode(digest).decode("ascii")}
