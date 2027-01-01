@@ -98,3 +98,12 @@ Official references:
 ## Remaining adapter work
 
 The verification primitives and normalized intake record are implemented, but live adapters remain separate work. The next implementation must add durable replay/deduplication stores, HTTP endpoint integration, Discord PING/PONG, Telegram webhook setup/allowlists, X CRC endpoint and event delivery, outbound response approval, rate-limit handling, and end-to-end tests using signed fixtures. No production credentials or bot tokens belong in this repository.
+
+
+## Durable review inbox
+
+The optional SQLiteCommunityInbox stores normalized community records under a unique platform/message ID. Identical deliveries are idempotent; reusing the same platform/message ID with different normalized content raises a conflict. New records enter PENDING_REVIEW. Operators may record APPROVED or REJECTED with an actor label and reason.
+
+An APPROVED review state is not execution authorization: the stored normalized record remains execution_authorized=false. A separate authenticated policy decision and versioned OIX task contract are required before any worker can receive work. The inbox does not authenticate the operator label; production deployments must place it behind a real operator identity and authorization layer.
+
+The store uses SQLite transactions, WAL mode, bounded busy timeout, and owner-only POSIX database-file permissions. It is a local durable queue, not a multi-host distributed database or moderation service. It does not publish responses, execute tasks, or fetch attachments.
