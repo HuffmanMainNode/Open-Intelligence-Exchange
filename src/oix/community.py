@@ -47,7 +47,9 @@ class CommunityIntakeRecord:
     execution_authorized: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        value = asdict(self)
+        value["attachments"] = [asdict(item) for item in self.attachments]
+        return value
 
     def canonical_bytes(self) -> bytes:
         return canonical_json(self.to_dict())
