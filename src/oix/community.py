@@ -67,7 +67,7 @@ def _timestamp(value: Any) -> str:
     if not isinstance(value, str) or not value or len(value) > 64:
         raise CommunityIntakeError("received_at must be an RFC 3339 timestamp")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
         raise CommunityIntakeError("received_at must be an RFC 3339 timestamp") from exc
     if parsed.tzinfo is None:
