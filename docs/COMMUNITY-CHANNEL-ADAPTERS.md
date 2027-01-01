@@ -68,3 +68,33 @@ The core OIX library must remain usable with all three platforms disconnected. P
 ## Not implemented
 
 This specification and normalizer do not constitute working Discord, Telegram, or X integrations. There is no webhook server, platform authentication, outbound publisher, attachment downloader, moderation queue service, or live bot deployment yet.
+
+
+## Current webhook authentication implementation
+
+The OIX shared library now includes reusable verification primitives in src/oix/community.py:
+
+- Discord HTTP interactions: Ed25519 verification over the exact timestamp bytes concatenated with the raw request body, with a default five-minute timestamp-freshness window and a 1 MiB body limit. The HTTP server must still handle Discord PING/PONG and preserve raw body bytes. A Gateway adapter has different lifecycle and reconnect requirements.
+- Telegram: constant-time comparison for the configured X-Telegram-Bot-Api-Secret-Token header, with the documented 1–256 character alphabet. Webhook setup must use HTTPS and configure the same secret_token. Consumers must deduplicate by update_id.
+- X: HMAC-SHA256 verification over exact raw POST body bytes, preferring X-Twitter-Webhooks-Signature-OAuth2 and supporting the legacy X-Twitter-Webhooks-Signature only when the OAuth2 header is absent. CRC handling validates the 48-character URL-safe token and verifies the signed crc_token/nonce challenge before producing the response_token.
+
+These functions verify cryptographic/authentication inputs; they do not run an HTTP server, persist replay state, deduplicate platform events, or authorize a task. The calling adapter must fail closed when verification fails.
+
+## Platform access and cost constraints
+
+- Discord bot users are separate application identities. Do not automate ordinary user accounts or use self-bots. HTTP interaction endpoints must answer PING and verify X-Signature-Ed25519 and X-Signature-Timestamp on every request.
+- Telegram's official Bot API supports long polling or HTTPS webhooks. When using webhooks, setWebhook can configure a secret_token that is sent in X-Telegram-Bot-Api-Secret-Token. Keep the bot token server-side.
+- X API access is not a zero-cost substitute for a paid bot marketplace. The official X API currently uses pay-per-use credits, and endpoint costs can apply to reads, webhook events, and writes. Keep X integration optional and disabled by default. Manual human-approved publishing must remain available without an X API credential. Check current rates before enabling any API operation.
+
+Official references:
+- Discord interactions overview: https://docs.discord.com/developers/interactions/overview
+- Discord OAuth2 and bot-user model: https://docs.discord.com/developers/topics/oauth2
+- Telegram Bot API and setWebhook: https://core.telegram.org/bots/api
+- Telegram webhook deployment guide: https://core.telegram.org/bots/webhooks
+- X webhook quickstart and CRC/signature verification: https://docs.x.com/x-api/webhooks/quickstart
+- X API introduction and pay-per-use model: https://docs.x.com/x-api/introduction
+- X API pricing: https://docs.x.com/x-api/getting-started/pricing
+
+## Remaining adapter work
+
+The verification primitives and normalized intake record are implemented, but live adapters remain separate work. The next implementation must add durable replay/deduplication stores, HTTP endpoint integration, Discord PING/PONG, Telegram webhook setup/allowlists, X CRC endpoint and event delivery, outbound response approval, rate-limit handling, and end-to-end tests using signed fixtures. No production credentials or bot tokens belong in this repository.
