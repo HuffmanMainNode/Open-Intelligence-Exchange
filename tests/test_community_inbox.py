@@ -92,3 +92,8 @@ def test_inbox_refuses_record_that_claims_execution_authority(tmp_path):
     forged = replace(make_record(), execution_authorized=True)
     with pytest.raises(CommunityInboxError, match="execution-disabled"):
         inbox.enqueue(forged)
+
+
+def test_inbox_busy_timeout_rejects_boolean_type(tmp_path):
+    with pytest.raises(TypeError, match="integer"):
+        SQLiteCommunityInbox(tmp_path / "community.sqlite3", busy_timeout_ms=True)
