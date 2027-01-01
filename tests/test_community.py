@@ -80,3 +80,128 @@ def test_attachment_boolean_size_is_rejected():
 def test_timestamp_requires_timezone():
     with pytest.raises(CommunityIntakeError, match="timezone"):
         message(received_at="2026-12-31T20:00:00")
+
+
+import base64
+import hashlib
+import hmac
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from oix.community import (
+    build_x_crc_response,
+    verify_discord_interaction,
+    verify_telegram_webhook_secret,
+    verify_x_webhook_signature,
+)
+
+
+def test_discord_interaction_signature_and_freshness():
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    timestamp = "1798761600"
+    body = b'{"type":1}'
+    signature = private_key.sign(timestamp.encode("ascii") + body).hex()
+    assert verify_discord_interaction(
+        public_key_hex=public_key.hex(),
+        signature_hex=signature,
+        timestamp=timestamp,
+        raw_body=body,
+        now=1798761600,
+    )
+    assert not verify_discord_interaction(
+        public_key_hex=public_key.hex(),
+        signature_hex=signature,
+        timestamp=timestamp,
+        raw_body=body + b" ",
+        now=1798761600,
+    )
+    assert not verify_discord_interaction(
+        public_key_hex=public_key.hex(),
+        signature_hex=signature,
+        timestamp=timestamp,
+        raw_body=body,
+        now=1798762000,
+    )
+
+
+def test_telegram_webhook_secret_uses_strict_constant_time_input_rules():
+    assert verify_telegram_webhook_secret("token_123-abc", "token_123-abc")
+    assert not verify_telegram_webhook_secret("token_123-abc", "token_123-xyz")
+    assert not verify_telegram_webhook_secret("bad secret", "bad secret")
+    assert not verify_telegram_webhook_secret("token", "")
+
+
+def test_x_webhook_signature_verifies_exact_raw_body_and_oauth2_precedence():
+    secret = "oauth2-client-secret"
+    body = b'{"event":"created"}'
+    signature = "sha256=" + base64.b64encode(
+        hmac.new(secret.encode(), body, hashlib.sha256).digest()
+    ).decode("ascii")
+    assert verify_x_webhook_signature(
+        raw_body=body,
+        oauth2_signature=signature,
+        oauth2_client_secret=secret,
+    )
+    assert not verify_x_webhook_signature(
+        raw_body=body + b" ",
+        oauth2_signature=signature,
+        oauth2_client_secret=secret,
+    )
+    assert not verify_x_webhook_signature(
+        raw_body=body,
+        oauth2_signature=signature,
+        oauth2_client_secret=None,
+        legacy_signature=signature,
+        oauth1_consumer_secret="legacy-secret",
+    )
+
+
+def test_x_legacy_webhook_signature_is_explicit_fallback():
+    secret = "legacy-consumer-secret"
+    body = b'{"event":"created"}'
+    signature = "sha256=" + base64.b64encode(
+        hmac.new(secret.encode(), body, hashlib.sha256).digest()
+    ).decode("ascii")
+    assert verify_x_webhook_signature(
+        raw_body=body,
+        oauth2_signature=None,
+        oauth2_client_secret=None,
+        legacy_signature=signature,
+        oauth1_consumer_secret=secret,
+    )
+
+
+def test_x_crc_validates_signed_challenge_before_signing_response():
+    secret = "oauth2-client-secret"
+    token = "A" * 48
+    nonce = "nonce-123"
+    challenge = f"crc_token={token}&nonce={nonce}".encode("utf-8")
+    signature = "sha256=" + base64.b64encode(
+        hmac.new(secret.encode(), challenge, hashlib.sha256).digest()
+    ).decode("ascii")
+    response = build_x_crc_response(
+        crc_token=token,
+        nonce=nonce,
+        oauth2_signature=signature,
+        oauth2_client_secret=secret,
+    )
+    expected = "sha256=" + base64.b64encode(
+        hmac.new(secret.encode(), token.encode("ascii"), hashlib.sha256).digest()
+    ).decode("ascii")
+    assert response == {"response_token": expected}
+    assert build_x_crc_response(
+        crc_token="not-a-valid-crc-token",
+        nonce=nonce,
+        oauth2_signature=signature,
+        oauth2_client_secret=secret,
+    ) is None
+    assert build_x_crc_response(
+        crc_token=token,
+        nonce=nonce,
+        oauth2_signature="sha256=invalid",
+        oauth2_client_secret=secret,
+    ) is None
