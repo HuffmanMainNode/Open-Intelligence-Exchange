@@ -6,7 +6,6 @@ signed endpoint hints; it never fetches an endpoint or enrolls a peer.
 from __future__ import annotations
 
 import base64
-from contextlib import contextmanager
 import binascii
 import hashlib
 import json
@@ -14,6 +13,7 @@ import os
 import re
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
