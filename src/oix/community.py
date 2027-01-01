@@ -216,21 +216,14 @@ def verify_telegram_webhook_secret(expected: str, provided: str) -> bool:
     return hmac.compare_digest(expected.encode("ascii"), provided.encode("ascii"))
 
 
-def _x_signature(
-    message: bytes,
-    signature_header: str | None,
-    oauth2_client_secret: str | None,
-    oauth1_consumer_secret: str | None,
-) -> bool:
-    if not isinstance(message, bytes) or len(message) > MAX_WEBHOOK_BODY_BYTES:
-        return False
-    if signature_header is None or not isinstance(signature_header, str):
-        return False
-    if oauth2_client_secret is not None and oauth2_client_secret:
-        secret = oauth2_client_secret
-    elif oauth1_consumer_secret is not None and oauth1_consumer_secret:
-        secret = oauth1_consumer_secret
-    else:
+def _x_signature(message: bytes, signature_header: str | None, secret: str | None) -> bool:
+    if (
+        not isinstance(message, bytes)
+        or len(message) > MAX_WEBHOOK_BODY_BYTES
+        or not isinstance(signature_header, str)
+        or not isinstance(secret, str)
+        or not secret
+    ):
         return False
     digest = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).digest()
     expected = "sha256=" + base64.b64encode(digest).decode("ascii")
@@ -247,20 +240,17 @@ def verify_x_webhook_signature(
 ) -> bool:
     """Verify an X webhook POST over the exact raw body bytes."""
     if oauth2_signature is not None:
-        return _x_signature(
-            raw_body, oauth2_signature, oauth2_client_secret, None
-        )
-    return _x_signature(
-        raw_body, legacy_signature, None, oauth1_consumer_secret
-    )
+        return _x_signature(raw_body, oauth2_signature, oauth2_client_secret)
+    return _x_signature(raw_body, legacy_signature, oauth1_consumer_secret)
 
 
 def build_x_crc_response(
     *,
     crc_token: str,
     nonce: str,
-    signature: str,
+    oauth2_signature: str | None,
     oauth2_client_secret: str | None,
+    legacy_signature: str | None = None,
     oauth1_consumer_secret: str | None = None,
 ) -> dict[str, str] | None:
     """Validate X's signed CRC request before returning its HMAC response."""
@@ -269,11 +259,14 @@ def build_x_crc_response(
     if not isinstance(nonce, str) or not nonce or len(nonce) > 256:
         return None
     signed_challenge = f"crc_token={crc_token}&nonce={nonce}".encode("utf-8")
-    if not _x_signature(
-        signed_challenge, signature, oauth2_client_secret, oauth1_consumer_secret
-    ):
-        return None
-    secret = oauth2_client_secret or oauth1_consumer_secret
+    if oauth2_signature is not None:
+        if not _x_signature(signed_challenge, oauth2_signature, oauth2_client_secret):
+            return None
+        secret = oauth2_client_secret
+    else:
+        if not _x_signature(signed_challenge, legacy_signature, oauth1_consumer_secret):
+            return None
+        secret = oauth1_consumer_secret
     if not isinstance(secret, str) or not secret:
         return None
     digest = hmac.new(secret.encode("utf-8"), crc_token.encode("ascii"), hashlib.sha256).digest()
