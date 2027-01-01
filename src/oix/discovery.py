@@ -231,7 +231,7 @@ class SQLiteDiscoveryStore:
         agent_id = body["agent_id"]
         encoded = json.dumps(signed_announcement, sort_keys=True, separators=(",", ":"))
         card_encoded = json.dumps(signed_card, sort_keys=True, separators=(",", ":"))
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
                 "SELECT sequence FROM discovery_announcements WHERE agent_id=?", (agent_id,)
@@ -253,7 +253,7 @@ class SQLiteDiscoveryStore:
 
     def active(self, *, now: int) -> list[dict[str, Any]]:
         _validate_timestamp(now, "now")
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute(
                 """SELECT agent_id,sequence,announcement_json,card_json,expires_at,
                           received_at,trust_state FROM discovery_announcements
