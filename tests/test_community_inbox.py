@@ -97,3 +97,12 @@ def test_inbox_refuses_record_that_claims_execution_authority(tmp_path):
 def test_inbox_busy_timeout_rejects_boolean_type(tmp_path):
     with pytest.raises(TypeError, match="integer"):
         SQLiteCommunityInbox(tmp_path / "community.sqlite3", busy_timeout_ms=True)
+
+
+def test_inbox_decision_metadata_rejects_control_characters(tmp_path):
+    inbox = SQLiteCommunityInbox(tmp_path / "community.sqlite3")
+    inbox.enqueue(make_record())
+    with pytest.raises(CommunityInboxError, match="control characters"):
+        inbox.decide("telegram", "message-1", "APPROVED", "operator\x00forged", "reason")
+    with pytest.raises(CommunityInboxError, match="prohibited control"):
+        inbox.decide("telegram", "message-1", "APPROVED", "operator-1", "bad\x00reason")
