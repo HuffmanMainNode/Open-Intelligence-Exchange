@@ -258,7 +258,7 @@ def build_x_crc_response(
         return None
     if not isinstance(nonce, str) or not nonce or len(nonce) > 256:
         return None
-    signed_challenge = f"crc_token={crc_token}&nonce={nonce}".encode("utf-8")
+    signed_challenge = f"crc_token={crc_token}&nonce={nonce}".encode()
     if oauth2_signature is not None:
         if not _x_signature(signed_challenge, oauth2_signature, oauth2_client_secret):
             return None
