@@ -1,6 +1,19 @@
-import pytest
+import base64
+import hashlib
+import hmac
 
-from oix.community import CommunityIntakeError, normalize_community_message
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from oix.community import (
+    CommunityIntakeError,
+    build_x_crc_response,
+    normalize_community_message,
+    verify_discord_interaction,
+    verify_telegram_webhook_secret,
+    verify_x_webhook_signature,
+)
 
 
 def message(**overrides):
@@ -82,19 +95,6 @@ def test_timestamp_requires_timezone():
         message(received_at="2026-12-31T20:00:00")
 
 
-import base64
-import hashlib
-import hmac
-
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-from oix.community import (
-    build_x_crc_response,
-    verify_discord_interaction,
-    verify_telegram_webhook_secret,
-    verify_x_webhook_signature,
-)
 
 
 def test_discord_interaction_signature_and_freshness():
