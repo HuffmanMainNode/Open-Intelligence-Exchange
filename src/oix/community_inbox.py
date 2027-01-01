@@ -140,10 +140,18 @@ class SQLiteCommunityInbox:
         if not isinstance(decision, str) or decision not in {"APPROVED", "REJECTED"}:
             raise CommunityInboxError("decision must be APPROVED or REJECTED")
         for value, field in ((platform, "platform"), (message_id, "message_id"), (actor, "actor")):
-            if not isinstance(value, str) or not value or len(value) > 256:
-                raise CommunityInboxError(f"{field} must be a bounded non-empty string")
-        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2048:
-            raise CommunityInboxError("decision reason must be a bounded non-empty string")
+            if (
+                not isinstance(value, str) or not value or len(value) > 256
+                or any(ord(char) < 32 for char in value)
+            ):
+                raise CommunityInboxError(f"{field} must be a bounded non-empty string without control characters")
+        if platform not in {"discord", "telegram", "x"}:
+            raise CommunityInboxError("unsupported community platform")
+        if (
+            not isinstance(reason, str) or not reason.strip() or len(reason) > 2048
+            or any(ord(char) < 32 and char not in "\\n\\r\\t" for char in reason)
+        ):
+            raise CommunityInboxError("decision reason must be bounded text without prohibited control characters")
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
