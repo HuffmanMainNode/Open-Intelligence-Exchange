@@ -74,7 +74,13 @@ class SQLiteCommunityInbox:
         """Persist an untrusted record; return False for an identical duplicate."""
         if not isinstance(record, CommunityIntakeRecord):
             raise TypeError("record must be a CommunityIntakeRecord")
-        payload = record.canonical_bytes().decode("utf-8")
+        if (
+            record.trust_state != "UNTRUSTED"
+            or record.review_state != "PENDING_REVIEW"
+            or record.execution_authorized is not False
+        ):
+            raise CommunityInboxError("community records must remain untrusted and execution-disabled")
+        payload = record.canonical_bytes().decode()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute(
@@ -131,7 +137,7 @@ class SQLiteCommunityInbox:
         actor: str,
         reason: str,
     ) -> dict[str, Any]:
-        if decision not in {"APPROVED", "REJECTED"}:
+        if not isinstance(decision, str) or decision not in {"APPROVED", "REJECTED"}:
             raise CommunityInboxError("decision must be APPROVED or REJECTED")
         for value, field in ((platform, "platform"), (message_id, "message_id"), (actor, "actor")):
             if not isinstance(value, str) or not value or len(value) > 256:
